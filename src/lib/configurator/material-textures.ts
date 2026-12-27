@@ -1,6 +1,17 @@
 import * as THREE from "three";
 import { assetPath } from "@/lib/asset-path";
 import type { MaterialVariant } from "./material-variants";
+import textureInfo from "./texture-info.json";
+
+type TextureInfo = { meanDetail: number; hasRoughness: boolean };
+
+/** Medidas de cada textura, escritas por blender/build_textures.py. */
+function getTextureInfo(name: string): TextureInfo {
+  return (textureInfo as Record<string, TextureInfo>)[name];
+}
+
+/** Valor medio con que build_textures.py guarda los mapas de brillo. */
+const ROUGHNESS_MAP_MEAN = 0.7;
 
 /** El modelo trae UVs a escala real: 1 unidad UV = 100 mm de superficie. */
 const MM_PER_UV_UNIT = 100;
@@ -8,6 +19,7 @@ const MM_PER_UV_UNIT = 100;
 export interface SurfaceTextures {
   normal: THREE.Texture;
   detail: THREE.Texture;
+  rough: THREE.Texture | null;
 }
 
 const loader = new THREE.TextureLoader();
@@ -32,6 +44,7 @@ export function getSurfaceTextures(variant: MaterialVariant): SurfaceTextures | 
     textures = {
       normal: loadTile(`${name}-normal`, repeat),
       detail: loadTile(`${name}-detail`, repeat),
+      rough: getTextureInfo(name).hasRoughness ? loadTile(`${name}-rough`, repeat) : null,
     };
     cache.set(name, textures);
   }
@@ -47,8 +60,12 @@ export function applyMaterialVariant(
   const textures = getSurfaceTextures(variant);
   const normalScale = variant.texture?.normalScale ?? 1;
 
-  material.color.set(colorHex).multiplyScalar(1 / (variant.texture?.meanDetail ?? 1));
-  material.roughness = variant.roughness;
+  // La textura oscurece al multiplicar: se compensa para que el promedio en el
+  // zapato sea el color elegido.
+  const meanDetail = variant.texture ? getTextureInfo(variant.texture.name).meanDetail : 1;
+  material.color.set(colorHex).multiplyScalar(1 / meanDetail);
+  material.roughnessMap = textures?.rough ?? null;
+  material.roughness = variant.roughness / (textures?.rough ? ROUGHNESS_MAP_MEAN : 1);
   material.metalness = variant.metalness;
   material.envMapIntensity = variant.envMapIntensity;
   material.normalMap = textures?.normal ?? null;

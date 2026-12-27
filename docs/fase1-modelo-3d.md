@@ -349,11 +349,17 @@ el estado del configurador: un store (Zustand) tipado en base a
 `SHOE_PARTS`, que guarda por cada `part_id` la selección actual (color,
 imagen, material) y expone las acciones para modificarla.
 
-## Texturas de materiales (v5)
+## Texturas de materiales (v6)
 
-Cada variante de `material-variants.ts` puede apuntar a un par
-`public/textures/<nombre>-{normal,detail}.webp`, generado con
-`python blender/build_textures.py`. Las UVs del modelo están a escala real
-(1 unidad = 100 mm), así que `tileMm` es el tamaño físico de la repetición.
-Los normales base de cuero y glitter, y la luz `public/hdri/studio.exr`,
-vienen de `@pmndrs/assets` (CC0-1.0).
+Escaneos reales CC0 (Poly Haven / ambientCG, lista en
+`blender/texture-src/README.md`):
+
+```bash
+python blender/fetch_texture_sources.py   # baja los originales
+python blender/build_textures.py          # genera public/textures/
+```
+
+Las UVs del modelo están a escala real (1 unidad = 100 mm), así que
+`tileMm` en `material-variants.ts` es el tamaño físico de la repetición. La
+luz `public/hdri/studio.exr` viene de `@pmndrs/assets` (CC0-1.0), con el
+balance de blancos neutralizado para no teñir los colores.

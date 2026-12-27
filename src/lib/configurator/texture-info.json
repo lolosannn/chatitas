@@ -1,0 +1,30 @@
+{
+  "canvas": {
+    "meanDetail": 0.44,
+    "hasRoughness": true
+  },
+  "leather": {
+    "meanDetail": 0.902,
+    "hasRoughness": true
+  },
+  "suede": {
+    "meanDetail": 0.83,
+    "hasRoughness": true
+  },
+  "mesh": {
+    "meanDetail": 0.479,
+    "hasRoughness": true
+  },
+  "croco": {
+    "meanDetail": 0.835,
+    "hasRoughness": true
+  },
+  "satin": {
+    "meanDetail": 0.926,
+    "hasRoughness": true
+  },
+  "glitter": {
+    "meanDetail": 0.941,
+    "hasRoughness": false
+  }
+}

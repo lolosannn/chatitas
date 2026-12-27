@@ -273,6 +273,35 @@ def unwrap_as_pattern(ob, right, up, near):
     layer.foreach_set("uv", uv.astype(np.float32).ravel())
 
 
+def add_stitches(name, material, path, normals, pitch=3.0, length=2.1, radius=0.33):
+    """Hilera de puntadas (cápsulas chatas) a lo largo de una costura."""
+    s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
+    at = lambda arr, t: np.array([np.interp(t, s, arr[:, k]) for k in range(3)])
+    ring = np.linspace(0, 2 * np.pi, 8, endpoint=False)
+    prof = [(-0.5, 0.05), (-0.42, 0.7), (-0.2, 1.0), (0.2, 1.0), (0.42, 0.7), (0.5, 0.05)]
+    verts, faces = [], []
+    count = int((s[-1] - 1.0) // pitch)
+    for i in range(count):
+        mid = (s[-1] - count * pitch) / 2 + (i + 0.5) * pitch
+        a, b = at(path, mid - length / 2), at(path, mid + length / 2)
+        n = at(normals, mid)
+        t = (b - a) / np.linalg.norm(b - a)
+        n = n - t * n.dot(t)
+        n /= np.linalg.norm(n)
+        side = np.cross(t, n)
+        base = len(verts)
+        for along, r in prof:
+            # las puntas se hunden en el material, como un hilo tirante
+            c = (a + b) / 2 + t * along * length + n * (0.12 * r - 0.10)
+            verts += [c + radius * r * (side * np.cos(q) + n * np.sin(q)) for q in ring]
+        faces += [tuple(base + v for v in f) for f in grid_faces(len(prof), len(ring), True)]
+    ob = add_object(name, material, verts, faces, np.zeros((len(verts), 2)))
+    ob.data.flip_normals() if ob.data.polygons[8].normal.dot(
+        ob.data.polygons[8].center - sum((ob.data.vertices[j].co for j in range(len(prof) * 8)),
+                                         ob.data.vertices[0].co * 0) / (len(prof) * 8)) < 0 else None
+    return ob
+
+
 def orient(ob, reference):
     """Da vuelta las caras si en promedio no miran hacia `reference(centro)`."""
     me = ob.data
@@ -344,6 +373,17 @@ def build():
     orient(ob, radial)
     unwrap_as_pattern(ob, (0, -1, 0), (0, 0, 1), lambda x, y, z: x < 12)
 
+    # doble costura a 2 y 4,2 mm de cada borde de la talonera
+    top_row = rows - 4                               # termina antes del ribete
+    step = np.linalg.norm(P[rows // 2, 2] - P[rows // 2, 1])
+    for e, (c0, c1) in enumerate(((1, 2), (-2, -3))):
+        for j, d in enumerate((2.0, 4.2)):
+            f = d / step
+            q0, q1 = (c0, c1) if f <= 1 else (c1, 2 * c1 - c0)
+            f = f if f <= 1 else f - 1
+            lerp = lambda A: A[1:top_row, q0] * (1 - f) + A[1:top_row, q1] * f
+            add_stitches(f"Puntada_t{e}{j}", heel_m, lerp(P) + lerp(Nn) * T, lerp(Nn))
+
     # Puntera: recorte por una costura curva sobre la capellada
     tr = np.concatenate([np.linspace(0, 1, 30), [1.0]])
     vv = tr[:, None] * vc[None, :]
@@ -360,6 +400,17 @@ def build():
     ob = add_object("Puntera", toe_m, cap, grid_faces(*cap.shape[:2], False), surface_uv(cap))
     orient(ob, radial)
     unwrap_as_pattern(ob, (0, 1, 0), (-1, 0, 0), lambda x, y, z: x > 0)
+
+    # doble costura paralela al borde de la puntera
+    column = np.linalg.norm(np.diff(cap[:, 1:-1], axis=0), axis=2).sum(0)
+    for j, d in enumerate((2.0, 4.2)):
+        ok = column > d + 6
+        frac = np.zeros(M)
+        frac[toe_cols] = vc[toe_cols] * (1 - d / column)
+        use = np.array(toe_cols)[ok]
+        line = frac[None, :]
+        add_stitches(f"Puntada_p{j}", toe_m, upper(line, np.full((1, M), T))[0, use],
+                     surface_normal(line)[0, use])
 
     # Forro + plantilla (interior fijo, claro)
     v = np.repeat(np.linspace(1, 0.04, rows)[:, None], M, 1)
@@ -407,6 +458,9 @@ def build():
     # Taco: tapa baja que sigue el contorno del talón, frente apenas cóncavo
     heel_block(block_m, Vector)
 
+    names = [o.name for o in bpy.data.objects]
+    join("Talonera", ["Talonera"] + [n for n in names if n.startswith("Puntada_t")])
+    join("Puntera", ["Puntera"] + [n for n in names if n.startswith("Puntada_p")])
     join("Suela", ["Suela", "Suela_base"])
     join("Forro", ["Forro", "Plantilla"])
     return [o.name for o in bpy.data.objects]

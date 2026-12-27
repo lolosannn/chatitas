@@ -39,3 +39,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# escaneos: se bajan con blender/fetch_texture_sources.py
+blender/texture-src/*.jpg
+*.blend1

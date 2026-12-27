@@ -100,6 +100,7 @@ function useSyncPartsToMaterials(
       for (const material of materials) {
         const hadMap = material.map !== null;
         const hadNormalMap = material.normalMap !== null;
+        const hadRoughnessMap = material.roughnessMap !== null;
         material.color.set(selection.colorHex);
 
         if (part.supports.material && selection.materialVariantId) {
@@ -129,7 +130,11 @@ function useSyncPartsToMaterials(
 
         // Recompilar el shader solo si aparece/desaparece una textura: al
         // arrastrar el selector de color esto corre en cada movimiento.
-        if (hadMap !== (material.map !== null) || hadNormalMap !== (material.normalMap !== null)) {
+        if (
+          hadMap !== (material.map !== null) ||
+          hadNormalMap !== (material.normalMap !== null) ||
+          hadRoughnessMap !== (material.roughnessMap !== null)
+        ) {
           material.needsUpdate = true;
         }
       }
@@ -353,7 +358,7 @@ export function ShoeCanvas() {
     >
       <Suspense fallback={null}>
         <ShoeModel />
-        <Environment files={STUDIO_LIGHT_PATH} environmentIntensity={0.24} />
+        <Environment files={STUDIO_LIGHT_PATH} environmentIntensity={0.21} />
         <ContactShadows
           position={[0, -0.0285, 0]}
           scale={0.6}
@@ -368,7 +373,7 @@ export function ShoeCanvas() {
       <CaptureController />
       <directionalLight
         position={[0.5, 0.8, 0.35]}
-        intensity={2.6}
+        intensity={1.3}
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-camera-left={-0.2}

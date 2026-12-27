@@ -30,7 +30,7 @@ function swatchStyle(variant: MaterialVariant, colorHex: string): React.CSSPrope
 
 export function MaterialPicker({ value, colorHex, onChange }: MaterialPickerProps) {
   return (
-    <div className="grid grid-cols-3 gap-2.5">
+    <div className="grid grid-cols-4 gap-2">
       {MATERIAL_VARIANTS.map((variant) => {
         const active = value === variant.id;
         return (

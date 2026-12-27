@@ -13,7 +13,7 @@ export const COLOR_PALETTE: ColorSwatch[] = [
   { id: "black", label: "Negro", hex: "#1b1a19" },
   { id: "chocolate", label: "Chocolate", hex: "#432a20" },
   { id: "cinnamon", label: "Canela", hex: "#84502f" },
-  { id: "tan", label: "Suela", hex: "#a96c3f" },
+  { id: "tan", label: "Habano", hex: "#a96c3f" },
   { id: "camel", label: "Camel", hex: "#c0966a" },
   { id: "sand", label: "Arena", hex: "#d4c0a4" },
   { id: "nude", label: "Nude", hex: "#dfbca6" },
