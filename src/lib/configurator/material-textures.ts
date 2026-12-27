@@ -47,6 +47,7 @@ export function applyMaterialVariant(
   const textures = getSurfaceTextures(variant);
   const normalScale = variant.texture?.normalScale ?? 1;
 
+  material.color.set(colorHex).multiplyScalar(1 / (variant.texture?.meanDetail ?? 1));
   material.roughness = variant.roughness;
   material.metalness = variant.metalness;
   material.envMapIntensity = variant.envMapIntensity;

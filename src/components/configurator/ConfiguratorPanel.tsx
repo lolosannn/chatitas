@@ -1,253 +1,156 @@
 "use client";
 
-import { useRef, useState } from "react";
-import {
-  SHOE_PARTS,
-  type ShoePartCategory,
-  type ShoePartDefinition,
-} from "@/lib/configurator/shoe-parts";
-import { COLOR_PALETTE } from "@/lib/configurator/color-palette";
-import { MATERIAL_VARIANTS } from "@/lib/configurator/material-variants";
+import { useEffect, useRef, useState } from "react";
+import { SHOE_PARTS, getShoePart } from "@/lib/configurator/shoe-parts";
 import { useConfiguratorStore } from "@/lib/configurator/store";
-import { readFileAsDataUrl } from "@/lib/read-file-as-data-url";
-import { captureControllerRef } from "@/lib/configurator/capture";
-import { buildOrderSummary } from "@/lib/configurator/order-summary";
-import { downloadBlob } from "@/lib/download-blob";
+import { ColorPicker } from "./ColorPicker";
+import { MaterialPicker } from "./MaterialPicker";
+import { OrderSheet } from "./OrderSheet";
 
-const CATEGORY_LABELS: Record<ShoePartCategory, string> = {
-  upper: "Cuerpo",
-  accent: "Detalles",
-  sole: "Suela",
-};
-
-const CATEGORY_ORDER: ShoePartCategory[] = ["upper", "accent", "sole"];
+type Tab = "color" | "material";
 
 export function ConfiguratorPanel() {
-  const resetAll = useConfiguratorStore((s) => s.resetAll);
-
-  return (
-    <aside className="flex h-full w-80 shrink-0 flex-col border-l border-neutral-800 bg-neutral-900 text-neutral-100">
-      <div className="border-b border-neutral-800 px-4 py-4">
-        <h1 className="text-lg font-semibold">Configurador de zapatos 3D</h1>
-        <p className="mt-1 text-sm text-neutral-400">
-          Elegí una parte del zapato (acá o directamente en el modelo) para
-          personalizarla.
-        </p>
-      </div>
-      <div className="flex-1 overflow-y-auto p-3">
-        {CATEGORY_ORDER.map((category) => {
-          const parts = SHOE_PARTS.filter((part) => part.category === category);
-          if (parts.length === 0) return null;
-          return (
-            <section key={category} className="mb-4">
-              <h2 className="mb-1 px-1 text-xs font-semibold uppercase tracking-wide text-neutral-500">
-                {CATEGORY_LABELS[category]}
-              </h2>
-              <div className="flex flex-col gap-1">
-                {parts.map((part) => (
-                  <PartRow key={part.id} part={part} />
-                ))}
-              </div>
-            </section>
-          );
-        })}
-      </div>
-      <ExportControls />
-      <div className="border-t border-neutral-800 p-3">
-        <button
-          type="button"
-          onClick={resetAll}
-          className="w-full rounded-md border border-neutral-700 px-3 py-2 text-sm text-neutral-300 hover:bg-neutral-800"
-        >
-          Restablecer todo
-        </button>
-      </div>
-    </aside>
-  );
-}
-
-function ExportControls() {
-  const [isCapturing, setIsCapturing] = useState(false);
-
-  const handleDownloadCapture = async () => {
-    const controller = captureControllerRef.current;
-    if (!controller || isCapturing) return;
-    setIsCapturing(true);
-    try {
-      const blob = await controller.captureHighRes(3);
-      downloadBlob(blob, `zapato-personalizado-${Date.now()}.png`);
-    } catch (error) {
-      console.error("No se pudo generar la captura", error);
-    } finally {
-      setIsCapturing(false);
-    }
-  };
-
-  const handleDownloadSummary = () => {
-    const summary = buildOrderSummary(useConfiguratorStore.getState().parts);
-    const blob = new Blob([JSON.stringify(summary, null, 2)], {
-      type: "application/json",
-    });
-    downloadBlob(blob, `pedido-zapato-${Date.now()}.json`);
-  };
-
-  return (
-    <div className="flex flex-col gap-2 border-t border-neutral-800 p-3">
-      <button
-        type="button"
-        onClick={handleDownloadCapture}
-        disabled={isCapturing}
-        className="w-full rounded-md bg-sky-600 px-3 py-2 text-sm font-medium text-white hover:bg-sky-500 disabled:cursor-not-allowed disabled:opacity-60"
-      >
-        {isCapturing ? "Generando captura…" : "Descargar captura (PNG)"}
-      </button>
-      <button
-        type="button"
-        onClick={handleDownloadSummary}
-        className="w-full rounded-md border border-neutral-700 px-3 py-2 text-sm text-neutral-300 hover:bg-neutral-800"
-      >
-        Descargar resumen del pedido (JSON)
-      </button>
-    </div>
-  );
-}
-
-function PartRow({ part }: { part: ShoePartDefinition }) {
-  const selection = useConfiguratorStore((s) => s.parts[part.id]);
-  const isSelected = useConfiguratorStore((s) => s.selectedPartId === part.id);
-  const selectPart = useConfiguratorStore((s) => s.selectPart);
-  const hoverPart = useConfiguratorStore((s) => s.hoverPart);
+  const selectedPartId = useConfiguratorStore((s) => s.selectedPartId);
+  const selection = useConfiguratorStore((s) => s.parts[s.selectedPartId]);
   const setPartColor = useConfiguratorStore((s) => s.setPartColor);
   const setPartMaterial = useConfiguratorStore((s) => s.setPartMaterial);
-  const setPartImage = useConfiguratorStore((s) => s.setPartImage);
-  const resetPart = useConfiguratorStore((s) => s.resetPart);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const applyToAll = useConfiguratorStore((s) => s.applyToAll);
+  const resetAll = useConfiguratorStore((s) => s.resetAll);
+  const [tab, setTab] = useState<Tab>("color");
+  const [orderOpen, setOrderOpen] = useState(false);
 
-  if (!selection) return null;
+  const part = getShoePart(selectedPartId)!;
+  // Suela y taco solo llevan color: ahí no hay pestaña de material.
+  const activeTab: Tab = part.supports.material ? tab : "color";
 
-  const toggle = () => selectPart(isSelected ? null : part.id);
+  return (
+    <section
+      aria-label="Personalización"
+      className="flex shrink-0 flex-col rounded-t-3xl bg-paper shadow-[0_-6px_24px_rgb(60_45_30/0.12)] lg:h-full lg:w-[400px] lg:rounded-none lg:shadow-[-6px_0_24px_rgb(60_45_30/0.08)]"
+    >
+      <PartTabs />
 
-  const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
-    const dataUrl = await readFileAsDataUrl(file);
-    setPartImage(part.id, { dataUrl, fileName: file.name });
-  };
+      <div className="h-[268px] overflow-y-auto px-4 lg:h-auto lg:flex-1 lg:px-6">
+        {part.supports.material && (
+          <div
+            role="tablist"
+            aria-label="Qué cambiar"
+            className="mb-1.5 grid grid-cols-2 rounded-full bg-[#e6dfd5] p-1 lg:hidden"
+          >
+            {(["color", "material"] as const).map((id) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === id}
+                onClick={() => setTab(id)}
+                className={`h-9 rounded-full text-sm font-medium ${
+                  activeTab === id ? "bg-card shadow-sm" : "text-muted"
+                }`}
+              >
+                {id === "color" ? "Color" : "Material"}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className={activeTab === "color" ? "" : "hidden lg:block"}>
+          <ColorPicker
+            value={selection.colorHex}
+            onChange={(hex) => setPartColor(part.id, hex)}
+          />
+        </div>
+
+        {part.supports.material && (
+          <div className={`pt-2 lg:pt-6 ${activeTab === "material" ? "" : "hidden lg:block"}`}>
+            <p className="mb-3 hidden text-sm text-muted lg:block">Material</p>
+            <MaterialPicker
+              value={selection.materialVariantId}
+              colorHex={selection.colorHex}
+              onChange={(id) => setPartMaterial(part.id, id)}
+            />
+          </div>
+        )}
+        <div className="h-3" />
+      </div>
+
+      <div className="flex items-center gap-2 border-t border-line px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 lg:px-6 lg:pb-6">
+        <button
+          type="button"
+          onClick={() => applyToAll(part.id)}
+          className="h-12 rounded-full border border-line bg-card px-4 text-sm font-medium"
+        >
+          Pintar todo igual
+        </button>
+        <button
+          type="button"
+          onClick={() => setOrderOpen(true)}
+          className="h-12 flex-1 rounded-full bg-ink text-base font-semibold text-card"
+        >
+          Ver mi diseño
+        </button>
+      </div>
+
+      <OrderSheet
+        open={orderOpen}
+        onClose={() => setOrderOpen(false)}
+        onReset={() => {
+          resetAll();
+          setOrderOpen(false);
+        }}
+      />
+    </section>
+  );
+}
+
+function PartTabs() {
+  const parts = useConfiguratorStore((s) => s.parts);
+  const selectedPartId = useConfiguratorStore((s) => s.selectedPartId);
+  const selectPart = useConfiguratorStore((s) => s.selectPart);
+  const hoverPart = useConfiguratorStore((s) => s.hoverPart);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  // Al tocar una parte en el modelo, su botón puede estar fuera de vista.
+  useEffect(() => {
+    const list = listRef.current;
+    const button = list?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (!list || !button) return;
+    list.scrollTo({
+      left: button.offsetLeft - (list.clientWidth - button.offsetWidth) / 2,
+      behavior: "smooth",
+    });
+  }, [selectedPartId]);
 
   return (
     <div
-      className={`rounded-md border ${isSelected ? "border-sky-500 bg-neutral-800" : "border-transparent bg-neutral-800/40"}`}
-      onMouseEnter={() => hoverPart(part.id)}
-      onMouseLeave={() => hoverPart(null)}
+      ref={listRef}
+      role="group"
+      aria-label="Parte del zapato"
+      className="no-scrollbar relative flex shrink-0 gap-2 overflow-x-auto px-4 py-3 lg:flex-wrap lg:px-6 lg:pb-4 lg:pt-7"
     >
-      <button
-        type="button"
-        onClick={toggle}
-        className="flex w-full items-center gap-3 px-3 py-2 text-left"
-      >
-        <span
-          className="h-5 w-5 shrink-0 rounded-full border border-neutral-600"
-          style={{ backgroundColor: selection.colorHex }}
-        />
-        <span className="flex-1 text-sm">{part.label}</span>
-        <span className="text-xs text-neutral-500">{isSelected ? "▲" : "▼"}</span>
-      </button>
-
-      {isSelected && (
-        <div className="space-y-3 px-3 pb-3">
-          <div>
-            <p className="mb-1.5 text-xs text-neutral-400">Color</p>
-            <div className="flex flex-wrap gap-1.5">
-              {COLOR_PALETTE.map((swatch) => (
-                <button
-                  key={swatch.id}
-                  type="button"
-                  title={swatch.label}
-                  onClick={() => setPartColor(part.id, swatch.hex)}
-                  className={`h-6 w-6 rounded-full border-2 ${
-                    selection.colorHex.toLowerCase() === swatch.hex.toLowerCase()
-                      ? "border-sky-400"
-                      : "border-neutral-700"
-                  }`}
-                  style={{ backgroundColor: swatch.hex }}
-                />
-              ))}
-            </div>
-          </div>
-
-          {part.supports.material && (
-            <div>
-              <p className="mb-1.5 text-xs text-neutral-400">Material</p>
-              <div className="flex flex-wrap gap-1.5">
-                {MATERIAL_VARIANTS.map((variant) => (
-                  <button
-                    key={variant.id}
-                    type="button"
-                    onClick={() => setPartMaterial(part.id, variant.id)}
-                    className={`rounded-md border px-2 py-1 text-xs ${
-                      selection.materialVariantId === variant.id
-                        ? "border-sky-400 bg-neutral-700 text-white"
-                        : "border-neutral-700 text-neutral-300 hover:bg-neutral-700"
-                    }`}
-                  >
-                    {variant.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {part.supports.image && (
-            <div>
-              <p className="mb-1.5 text-xs text-neutral-400">Imagen / logo</p>
-              {selection.image ? (
-                <div className="flex items-center gap-2">
-                  {/* eslint-disable-next-line @next/next/no-img-element -- data URL en memoria, no un asset optimizable por next/image */}
-                  <img
-                    src={selection.image.dataUrl}
-                    alt={selection.image.fileName}
-                    className="h-10 w-10 rounded border border-neutral-700 object-cover"
-                  />
-                  <span className="flex-1 truncate text-xs text-neutral-400">
-                    {selection.image.fileName}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setPartImage(part.id, null)}
-                    className="text-xs text-neutral-400 underline hover:text-neutral-200"
-                  >
-                    Quitar
-                  </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="w-full rounded-md border border-dashed border-neutral-700 px-3 py-2 text-xs text-neutral-400 hover:bg-neutral-700"
-                >
-                  Subir imagen
-                </button>
-              )}
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                onChange={handleFileChange}
-                className="hidden"
-              />
-            </div>
-          )}
-
+      {SHOE_PARTS.map((part) => {
+        const active = part.id === selectedPartId;
+        return (
           <button
+            key={part.id}
             type="button"
-            onClick={() => resetPart(part.id)}
-            className="text-xs text-neutral-500 underline hover:text-neutral-300"
+            aria-pressed={active}
+            onClick={() => selectPart(part.id)}
+            onMouseEnter={() => hoverPart(part.id)}
+            onMouseLeave={() => hoverPart(null)}
+            className={`flex h-11 shrink-0 items-center gap-2 rounded-full pl-2 pr-4 text-[15px] font-medium ${
+              active ? "bg-ink text-card" : "bg-card shadow-[inset_0_0_0_1px_var(--color-line)]"
+            }`}
           >
-            Restablecer parte
+            <span
+              aria-hidden
+              className={`h-7 w-7 rounded-full border ${active ? "border-white/50" : "border-black/15"}`}
+              style={{ backgroundColor: parts[part.id].colorHex }}
+            />
+            {part.label}
           </button>
-        </div>
-      )}
+        );
+      })}
     </div>
   );
 }

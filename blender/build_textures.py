@@ -68,6 +68,13 @@ def save(name, normal, detail):
         OUT / f"{name}-normal.webp", quality=90, method=6)
     Image.fromarray((detail * 255).round().astype(np.uint8)).convert("RGB").save(
         OUT / f"{name}-detail.webp", quality=86, method=6)
+    # miniatura para el botón: un recorte iluminado, en gris, que se tiñe por CSS
+    light = np.array([-0.45, 0.55, 0.7])
+    lit = np.clip((normal * light).sum(-1) / light[2], 0, 1.35) * detail
+    crop = S * 5 // 16
+    thumb = np.clip(lit[:crop, :crop] * 0.9, 0, 1)
+    Image.fromarray((thumb * 255).astype(np.uint8)).resize((192, 192), Image.LANCZOS).convert("RGB").save(
+        OUT / f"{name}-thumb.webp", quality=82)
     print(name, "detalle medio", round(float(detail.mean()), 3))
 
 

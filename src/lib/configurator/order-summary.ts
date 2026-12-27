@@ -1,5 +1,5 @@
 import { SHOE_PARTS } from "./shoe-parts";
-import { COLOR_PALETTE } from "./color-palette";
+import { getColorLabel } from "./color-palette";
 import { getMaterialVariant } from "./material-variants";
 import type { PartsSelectionState } from "./store";
 
@@ -25,9 +25,6 @@ export function buildOrderSummary(parts: PartsSelectionState): OrderSummary {
     generatedAt: new Date().toISOString(),
     parts: SHOE_PARTS.map((part) => {
       const selection = parts[part.id];
-      const swatch = COLOR_PALETTE.find(
-        (c) => c.hex.toLowerCase() === selection.colorHex.toLowerCase()
-      );
       const variant = selection.materialVariantId
         ? getMaterialVariant(selection.materialVariantId)
         : undefined;
@@ -36,7 +33,7 @@ export function buildOrderSummary(parts: PartsSelectionState): OrderSummary {
         partId: part.id,
         label: part.label,
         colorHex: selection.colorHex,
-        colorLabel: swatch?.label ?? null,
+        colorLabel: getColorLabel(selection.colorHex),
         materialVariantId: selection.materialVariantId,
         materialLabel: variant?.label ?? null,
         hasImage: selection.image !== null,

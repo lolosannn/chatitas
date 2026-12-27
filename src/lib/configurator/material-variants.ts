@@ -12,6 +12,11 @@ export interface MaterialVariant {
     /** Tamaño real que ocupa una repetición de la textura, en milímetros. */
     tileMm: number;
     normalScale: number;
+    /**
+     * Brillo medio de la textura de detalle. El color se divide por esto para
+     * que el promedio en el zapato sea el color elegido y no uno más oscuro.
+     */
+    meanDetail: number;
   };
   /** Capa de barniz (charol). */
   clearcoat?: number;
@@ -31,7 +36,7 @@ export const MATERIAL_VARIANTS: MaterialVariant[] = [
     label: "Tela",
     roughness: 0.95,
     metalness: 0,
-    texture: { name: "canvas", tileMm: 42, normalScale: 1 },
+    texture: { name: "canvas", tileMm: 42, normalScale: 1, meanDetail: 0.785 },
     sheen: 0.12,
     envMapIntensity: 0.24,
   },
@@ -40,7 +45,7 @@ export const MATERIAL_VARIANTS: MaterialVariant[] = [
     label: "Cuero",
     roughness: 0.52,
     metalness: 0,
-    texture: { name: "leather", tileMm: 46, normalScale: 0.4 },
+    texture: { name: "leather", tileMm: 46, normalScale: 0.4, meanDetail: 0.86 },
     envMapIntensity: 0.36,
   },
   {
@@ -48,7 +53,7 @@ export const MATERIAL_VARIANTS: MaterialVariant[] = [
     label: "Gamuza",
     roughness: 1,
     metalness: 0,
-    texture: { name: "suede", tileMm: 70, normalScale: 0.8 },
+    texture: { name: "suede", tileMm: 70, normalScale: 0.8, meanDetail: 0.85 },
     sheen: 0.45,
     envMapIntensity: 0.2,
   },
@@ -65,7 +70,7 @@ export const MATERIAL_VARIANTS: MaterialVariant[] = [
     label: "Malla",
     roughness: 0.85,
     metalness: 0,
-    texture: { name: "mesh", tileMm: 38, normalScale: 1 },
+    texture: { name: "mesh", tileMm: 38, normalScale: 1, meanDetail: 0.82 },
     envMapIntensity: 0.24,
   },
   {
@@ -73,7 +78,7 @@ export const MATERIAL_VARIANTS: MaterialVariant[] = [
     label: "Glitter",
     roughness: 0.3,
     metalness: 0.85,
-    texture: { name: "glitter", tileMm: 55, normalScale: 1.2 },
+    texture: { name: "glitter", tileMm: 55, normalScale: 1.2, meanDetail: 0.89 },
     envMapIntensity: 1.3,
   },
 ];

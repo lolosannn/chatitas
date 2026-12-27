@@ -11,9 +11,8 @@
 
 import { Suspense, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { Canvas, useThree, type ThreeEvent } from "@react-three/fiber";
-import { Environment, OrbitControls, useEnvironment, useGLTF } from "@react-three/drei";
-import { EffectComposer, Outline } from "@react-three/postprocessing";
+import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
+import { ContactShadows, Environment, OrbitControls, useEnvironment, useGLTF } from "@react-three/drei";
 import { assetPath } from "@/lib/asset-path";
 import { partIdFromMaterialName, getShoePart } from "@/lib/configurator/shoe-parts";
 import { getMaterialVariant } from "@/lib/configurator/material-variants";
@@ -27,10 +26,7 @@ const STUDIO_LIGHT_PATH = assetPath("/hdri/studio.exr");
 const DEFAULT_REFLECTION = 0.25;
 const textureLoader = new THREE.TextureLoader();
 
-interface PartRegistry {
-  meshesByPart: Map<string, THREE.Mesh[]>;
-  materialsByPart: Map<string, THREE.MeshPhysicalMaterial[]>;
-}
+type PartMaterials = Map<string, THREE.MeshPhysicalMaterial[]>;
 
 /**
  * El loader de glTF crea MeshStandardMaterial; barniz (charol) y pelusa
@@ -65,10 +61,9 @@ function toPhysicalMaterials(scene: THREE.Object3D) {
   });
 }
 
-/** Recorre el modelo una sola vez y agrupa mallas/materiales por part_id (Fase 1: `mat_<part_id>`). */
-function buildPartRegistry(scene: THREE.Object3D): PartRegistry {
+/** Recorre el modelo una sola vez y agrupa los materiales por part_id (Fase 1: `mat_<part_id>`). */
+function buildPartMaterials(scene: THREE.Object3D): PartMaterials {
   toPhysicalMaterials(scene);
-  const meshesByPart = new Map<string, THREE.Mesh[]>();
   const materialsByPart = new Map<string, THREE.MeshPhysicalMaterial[]>();
 
   scene.traverse((obj) => {
@@ -79,9 +74,6 @@ function buildPartRegistry(scene: THREE.Object3D): PartRegistry {
       const partId = partIdFromMaterialName(material.name);
       if (!partId) continue;
 
-      if (!meshesByPart.has(partId)) meshesByPart.set(partId, []);
-      meshesByPart.get(partId)!.push(obj);
-
       const existing = materialsByPart.get(partId) ?? [];
       if (!existing.includes(material)) {
         materialsByPart.set(partId, [...existing, material]);
@@ -89,7 +81,7 @@ function buildPartRegistry(scene: THREE.Object3D): PartRegistry {
     }
   });
 
-  return { meshesByPart, materialsByPart };
+  return materialsByPart;
 }
 
 /** Aplica color / variante de material / imagen del store a los materiales reales del glTF. */
@@ -106,6 +98,8 @@ function useSyncPartsToMaterials(
       if (!selection || !part) continue;
 
       for (const material of materials) {
+        const hadMap = material.map !== null;
+        const hadNormalMap = material.normalMap !== null;
         material.color.set(selection.colorHex);
 
         if (part.supports.material && selection.materialVariantId) {
@@ -133,7 +127,11 @@ function useSyncPartsToMaterials(
           }
         }
 
-        material.needsUpdate = true;
+        // Recompilar el shader solo si aparece/desaparece una textura: al
+        // arrastrar el selector de color esto corre en cada movimiento.
+        if (hadMap !== (material.map !== null) || hadNormalMap !== (material.normalMap !== null)) {
+          material.needsUpdate = true;
+        }
       }
     }
   }, [materialsByPart, parts]);
@@ -142,7 +140,7 @@ function useSyncPartsToMaterials(
 function ShoeModel() {
   const { scene } = useGLTF(SHOE_MODEL_PATH);
   const studioLight = useEnvironment({ files: STUDIO_LIGHT_PATH });
-  const { meshesByPart, materialsByPart } = useMemo(() => buildPartRegistry(scene), [scene]);
+  const materialsByPart = useMemo(() => buildPartMaterials(scene), [scene]);
 
   // El envMap va en cada material (no solo en la escena) porque three ignora
   // `envMapIntensity` cuando la luz viene de scene.environment.
@@ -187,51 +185,114 @@ function ShoeModel() {
 
   const handleClick = (event: ThreeEvent<MouseEvent>) => {
     event.stopPropagation();
+    if (event.delta > 6) return; // fue un arrastre para girar, no un toque
     const partId = partIdFromEvent(event);
-    selectPart(partId && partId === selectedPartId ? null : partId);
+    if (partId && getShoePart(partId)) selectPart(partId);
   };
 
-  const selectedMeshes = selectedPartId ? meshesByPart.get(selectedPartId) ?? [] : [];
-  const hoveredMeshes =
-    hoveredPartId && hoveredPartId !== selectedPartId ? meshesByPart.get(hoveredPartId) ?? [] : [];
+  usePartHighlight(materialsByPart, selectedPartId, hoveredPartId);
 
   return (
-    <>
-      <primitive
-        object={scene}
-        onPointerOver={handlePointerOver}
-        onPointerOut={handlePointerOut}
-        onClick={handleClick}
-      />
-      {(selectedMeshes.length > 0 || hoveredMeshes.length > 0) && (
-        // autoClear={false}: con el default (true) el pase de Outline no
-        // llega a pantalla en esta combinación de versiones de three/R3F/
-        // postprocessing — verificado empíricamente (ver docs/fase3-visor-3d.md).
-        // Como contrapartida, desmontamos el EffectComposer entero (no solo
-        // bajamos la selección a []) apenas no hay nada para resaltar, así
-        // no queda un contorno "fantasma" pegado en el buffer sin limpiar.
-        <EffectComposer autoClear={false}>
-          {selectedMeshes.length > 0 && (
-            <Outline
-              selection={selectedMeshes}
-              visibleEdgeColor={0x4da3ff}
-              hiddenEdgeColor={0x4da3ff}
-              edgeStrength={6}
-              blur
-            />
-          )}
-          {hoveredMeshes.length > 0 && (
-            <Outline
-              selection={hoveredMeshes}
-              visibleEdgeColor={0xffffff}
-              hiddenEdgeColor={0xffffff}
-              edgeStrength={2.5}
-              blur
-            />
-          )}
-        </EffectComposer>
-      )}
-    </>
+    <primitive
+      object={scene}
+      onPointerOver={handlePointerOver}
+      onPointerOut={handlePointerOut}
+      onClick={handleClick}
+    />
+  );
+}
+
+/**
+ * Al elegir una parte, un destello corto la señala en el modelo; con el mouse
+ * encima, se aclara apenas. No queda nada encendido mientras se elige el
+ * color, así lo que se ve es siempre el color real.
+ */
+function usePartHighlight(
+  materialsByPart: Map<string, THREE.MeshPhysicalMaterial[]>,
+  selectedPartId: string,
+  hoveredPartId: string | null
+) {
+  const flash = useRef({ partId: selectedPartId, level: 0 });
+
+  useEffect(() => {
+    if (flash.current.partId !== selectedPartId) {
+      flash.current = { partId: selectedPartId, level: 1 };
+    }
+  }, [selectedPartId]);
+
+  useFrame((_, delta) => {
+    const f = flash.current;
+    f.level = Math.max(0, f.level - delta / 0.7);
+    for (const [partId, materials] of materialsByPart) {
+      const glow =
+        (partId === f.partId ? 0.45 * f.level * f.level : 0) +
+        (partId === hoveredPartId && partId !== selectedPartId ? 0.05 : 0);
+      for (const material of materials) material.emissive.setScalar(glow);
+    }
+  });
+}
+
+/** Desde dónde se ve mejor cada parte: dirección de cámara (x: punta, y: arriba, z: lado interno). */
+const DEFAULT_VIEW: [number, number, number] = [0.3, 0.34, 0.31];
+const PART_VIEWS: Record<string, [number, number, number]> = {
+  upper_toe_cap: [0.44, 0.26, 0.2],
+  upper_heel_counter: [-0.4, 0.2, 0.32],
+  trim: [0.16, 0.45, 0.24],
+  sole_outsole: [0.2, 0.05, 0.5],
+  sole_heel: [-0.32, 0.03, 0.44],
+};
+const VIEW_DISTANCE = 0.52;
+
+/** Gira la cámara hacia la parte elegida y encuadra el zapato en pantallas angostas. */
+function CameraRig() {
+  const camera = useThree((s) => s.camera);
+  const size = useThree((s) => s.size);
+  const selectedPartId = useConfiguratorStore((s) => s.selectedPartId);
+  const target = useRef<THREE.Spherical | null>(null);
+  const current = useRef(new THREE.Spherical());
+  const userZoom = useRef(1);
+
+  // El fov es vertical: en pantallas angostas hay que alejarse para que entre el largo.
+  const fitDistance = VIEW_DISTANCE * Math.max(1, 1.12 / (size.width / size.height));
+  const firstView = useRef(true);
+
+  useEffect(() => {
+    const view = PART_VIEWS[selectedPartId] ?? DEFAULT_VIEW;
+    const next = new THREE.Spherical().setFromVector3(new THREE.Vector3(...view));
+    next.radius = fitDistance * userZoom.current;
+    if (firstView.current) {
+      firstView.current = false;
+      camera.position.setFromSpherical(next);
+      camera.lookAt(0, 0, 0);
+    } else {
+      target.current = next;
+    }
+  }, [camera, selectedPartId, fitDistance]);
+
+  useFrame((_, delta) => {
+    if (!target.current) return;
+    const goal = target.current;
+    const now = current.current.setFromVector3(camera.position);
+    const turn = Math.atan2(Math.sin(goal.theta - now.theta), Math.cos(goal.theta - now.theta));
+    const k = 1 - Math.exp(-6 * Math.min(delta, 0.1));
+    now.theta += turn * k;
+    now.phi += (goal.phi - now.phi) * k;
+    now.radius += (goal.radius - now.radius) * k;
+    camera.position.setFromSpherical(now);
+    if (Math.abs(turn) + Math.abs(goal.phi - now.phi) < 0.004) target.current = null;
+  });
+
+  return (
+    <OrbitControls
+      enablePan={false}
+      minDistance={0.22}
+      maxDistance={fitDistance * 1.3}
+      maxPolarAngle={Math.PI * 0.62}
+      // Si la persona agarra el zapato, la animación le cede el control.
+      onStart={() => {
+        target.current = null;
+      }}
+    />
   );
 }
 
@@ -259,9 +320,12 @@ function CaptureController() {
 
           gl.setPixelRatio(safeRatio);
           gl.setSize(prevSize.x, prevSize.y, false);
+          const prevBackground = scene.background;
+          scene.background = new THREE.Color("#f3efe9");
           gl.render(scene, camera);
 
           gl.domElement.toBlob((blob) => {
+            scene.background = prevBackground;
             gl.setPixelRatio(prevPixelRatio);
             gl.setSize(prevSize.x, prevSize.y, false);
             gl.render(scene, camera);
@@ -282,19 +346,29 @@ function CaptureController() {
 export function ShoeCanvas() {
   return (
     <Canvas
-      camera={{ position: [0.3, 0.34, 0.31], fov: 35 }}
+      camera={{ position: DEFAULT_VIEW, fov: 30, near: 0.01, far: 10 }}
       shadows
-      gl={{ preserveDrawingBuffer: true }}
-      onPointerMissed={() => useConfiguratorStore.getState().selectPart(null)}
+      // Neutral (Khronos): respeta el color elegido; el ACES por defecto lo vira.
+      gl={{ preserveDrawingBuffer: true, toneMapping: THREE.NeutralToneMapping }}
     >
       <Suspense fallback={null}>
         <ShoeModel />
-        <Environment files={STUDIO_LIGHT_PATH} environmentIntensity={0.22} />
+        <Environment files={STUDIO_LIGHT_PATH} environmentIntensity={0.24} />
+        <ContactShadows
+          position={[0, -0.0285, 0]}
+          scale={0.6}
+          resolution={512}
+          far={0.12}
+          blur={2.2}
+          opacity={0.55}
+          color="#2a211b"
+          frames={1}
+        />
       </Suspense>
       <CaptureController />
       <directionalLight
         position={[0.5, 0.8, 0.35]}
-        intensity={2}
+        intensity={2.6}
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-camera-left={-0.2}
@@ -307,7 +381,7 @@ export function ShoeCanvas() {
         shadow-radius={4}
       />
       <directionalLight position={[-1, 0.5, -1]} intensity={0.35} />
-      <OrbitControls enablePan={false} minDistance={0.15} maxDistance={0.8} />
+      <CameraRig />
     </Canvas>
   );
 }

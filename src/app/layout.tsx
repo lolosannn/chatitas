@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
@@ -13,14 +13,19 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Configurador de zapatos 3D",
-  description: "Configurador interactivo 3D de zapatos personalizados",
+  title: "Diseñá tu chatita",
+  description: "Elegí colores y materiales y mirá tu chatita en 3D",
+};
+
+export const viewport: Viewport = {
+  themeColor: "#f3efe9",
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
-      lang="en"
+      lang="es-AR"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">{children}</body>

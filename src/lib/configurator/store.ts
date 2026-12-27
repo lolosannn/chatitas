@@ -37,7 +37,7 @@ interface ConfiguratorState {
   /** Selección actual por part_id — ver src/lib/configurator/shoe-parts.ts. */
   parts: PartsSelectionState;
   /** Parte elegida por el usuario en el panel/visor (Fase 3/4). */
-  selectedPartId: string | null;
+  selectedPartId: string;
   /** Parte bajo el cursor en el visor, para hover/outline (Fase 3). */
   hoveredPartId: string | null;
 
@@ -45,14 +45,16 @@ interface ConfiguratorState {
   setPartMaterial: (partId: string, materialVariantId: string | null) => void;
   setPartImage: (partId: string, image: PartImageSelection | null) => void;
   resetPart: (partId: string) => void;
+  /** Copia color y material de una parte a todas las demás. */
+  applyToAll: (partId: string) => void;
   resetAll: () => void;
-  selectPart: (partId: string | null) => void;
+  selectPart: (partId: string) => void;
   hoverPart: (partId: string | null) => void;
 }
 
 export const useConfiguratorStore = create<ConfiguratorState>((set) => ({
   parts: createDefaultPartsState(),
-  selectedPartId: null,
+  selectedPartId: SHOE_PARTS[0].id,
   hoveredPartId: null,
 
   setPartColor: (partId, colorHex) =>
@@ -85,6 +87,25 @@ export const useConfiguratorStore = create<ConfiguratorState>((set) => ({
       if (!part) return state;
       return {
         parts: { ...state.parts, [partId]: createDefaultSelection(part) },
+      };
+    }),
+
+  applyToAll: (partId) =>
+    set((state) => {
+      const source = state.parts[partId];
+      return {
+        parts: Object.fromEntries(
+          SHOE_PARTS.map((part) => [
+            part.id,
+            {
+              ...state.parts[part.id],
+              colorHex: source.colorHex,
+              materialVariantId: part.supports.material
+                ? source.materialVariantId ?? state.parts[part.id].materialVariantId
+                : null,
+            },
+          ])
+        ),
       };
     }),
 
