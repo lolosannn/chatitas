@@ -348,3 +348,12 @@ Con las partes y la convención de materiales ya definidas, la Fase 2 arma
 el estado del configurador: un store (Zustand) tipado en base a
 `SHOE_PARTS`, que guarda por cada `part_id` la selección actual (color,
 imagen, material) y expone las acciones para modificarla.
+
+## Texturas de materiales (v5)
+
+Cada variante de `material-variants.ts` puede apuntar a un par
+`public/textures/<nombre>-{normal,detail}.webp`, generado con
+`python blender/build_textures.py`. Las UVs del modelo están a escala real
+(1 unidad = 100 mm), así que `tileMm` es el tamaño físico de la repetición.
+Los normales base de cuero y glitter, y la luz `public/hdri/studio.exr`,
+vienen de `@pmndrs/assets` (CC0-1.0).

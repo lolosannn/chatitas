@@ -1,23 +1,84 @@
 export interface MaterialVariant {
   id: string;
   label: string;
-  /** Aplicados directamente a MeshStandardMaterial en la Fase 3. */
   roughness: number;
   metalness: number;
+  /**
+   * Relieve + sombreado de la superficie: public/textures/<name>-{normal,detail}.webp
+   * (generadas por blender/build_textures.py). Sin esto, la superficie es lisa.
+   */
+  texture?: {
+    name: string;
+    /** Tamaño real que ocupa una repetición de la textura, en milímetros. */
+    tileMm: number;
+    normalScale: number;
+  };
+  /** Capa de barniz (charol). */
+  clearcoat?: number;
+  /** Pelusa que aclara los bordes a contraluz (gamuza, telas). */
+  sheen?: number;
+  /** Cuánto refleja la luz de estudio. */
+  envMapIntensity: number;
 }
 
 /**
- * Catálogo v1 de materiales físicos seleccionables, para las partes que
- * declaran `supports.material: true` en shoe-parts.ts.
+ * Catálogo de materiales seleccionables, para las partes que declaran
+ * `supports.material: true` en shoe-parts.ts.
  */
 export const MATERIAL_VARIANTS: MaterialVariant[] = [
-  { id: "leather", label: "Cuero", roughness: 0.55, metalness: 0.05 },
-  { id: "suede", label: "Gamuza", roughness: 0.95, metalness: 0 },
-  { id: "mesh", label: "Malla", roughness: 0.8, metalness: 0 },
-  { id: "patent", label: "Charol", roughness: 0.15, metalness: 0.1 },
+  {
+    id: "canvas",
+    label: "Tela",
+    roughness: 0.95,
+    metalness: 0,
+    texture: { name: "canvas", tileMm: 42, normalScale: 1 },
+    sheen: 0.12,
+    envMapIntensity: 0.24,
+  },
+  {
+    id: "leather",
+    label: "Cuero",
+    roughness: 0.52,
+    metalness: 0,
+    texture: { name: "leather", tileMm: 46, normalScale: 0.4 },
+    envMapIntensity: 0.36,
+  },
+  {
+    id: "suede",
+    label: "Gamuza",
+    roughness: 1,
+    metalness: 0,
+    texture: { name: "suede", tileMm: 70, normalScale: 0.8 },
+    sheen: 0.45,
+    envMapIntensity: 0.2,
+  },
+  {
+    id: "patent",
+    label: "Charol",
+    roughness: 0.25,
+    metalness: 0,
+    clearcoat: 1,
+    envMapIntensity: 0.8,
+  },
+  {
+    id: "mesh",
+    label: "Malla",
+    roughness: 0.85,
+    metalness: 0,
+    texture: { name: "mesh", tileMm: 38, normalScale: 1 },
+    envMapIntensity: 0.24,
+  },
+  {
+    id: "glitter",
+    label: "Glitter",
+    roughness: 0.3,
+    metalness: 0.85,
+    texture: { name: "glitter", tileMm: 55, normalScale: 1.2 },
+    envMapIntensity: 1.3,
+  },
 ];
 
-export const DEFAULT_MATERIAL_VARIANT_ID = "leather";
+export const DEFAULT_MATERIAL_VARIANT_ID = "canvas";
 
 export function getMaterialVariant(id: string): MaterialVariant | undefined {
   return MATERIAL_VARIANTS.find((m) => m.id === id);

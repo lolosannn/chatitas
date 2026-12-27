@@ -26,7 +26,7 @@ export interface ShoePartDefinition {
     color: boolean;
     /** Imagen/logo subido por el usuario, aplicado como texture map. */
     image: boolean;
-    /** Variantes de material físico (cuero, gamuza, malla, charol). */
+    /** Variantes de material físico (ver material-variants.ts). */
     material: boolean;
   };
 }
@@ -54,7 +54,7 @@ export const SHOE_PARTS: ShoePartDefinition[] = [
     id: "trim",
     label: "Ribete",
     category: "accent",
-    supports: { color: true, image: false, material: false },
+    supports: { color: true, image: false, material: true },
   },
   {
     id: "sole_outsole",

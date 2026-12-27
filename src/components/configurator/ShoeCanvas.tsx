@@ -12,32 +12,70 @@
 import { Suspense, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { Canvas, useThree, type ThreeEvent } from "@react-three/fiber";
-import { OrbitControls, useGLTF } from "@react-three/drei";
+import { Environment, OrbitControls, useEnvironment, useGLTF } from "@react-three/drei";
 import { EffectComposer, Outline } from "@react-three/postprocessing";
 import { assetPath } from "@/lib/asset-path";
 import { partIdFromMaterialName, getShoePart } from "@/lib/configurator/shoe-parts";
 import { getMaterialVariant } from "@/lib/configurator/material-variants";
+import { applyMaterialVariant } from "@/lib/configurator/material-textures";
 import { useConfiguratorStore, type PartsSelectionState } from "@/lib/configurator/store";
 import { captureControllerRef } from "@/lib/configurator/capture";
 
 const SHOE_MODEL_PATH = assetPath("/models/chatita.glb");
+const STUDIO_LIGHT_PATH = assetPath("/hdri/studio.exr");
+/** Reflejo de las partes sin variantes de material (suela, taco). */
+const DEFAULT_REFLECTION = 0.25;
 const textureLoader = new THREE.TextureLoader();
 
 interface PartRegistry {
   meshesByPart: Map<string, THREE.Mesh[]>;
-  materialsByPart: Map<string, THREE.MeshStandardMaterial[]>;
+  materialsByPart: Map<string, THREE.MeshPhysicalMaterial[]>;
+}
+
+/**
+ * El loader de glTF crea MeshStandardMaterial; barniz (charol) y pelusa
+ * (gamuza) necesitan MeshPhysicalMaterial. Se convierte una sola vez por
+ * material, conservando el nombre.
+ */
+function toPhysicalMaterials(scene: THREE.Object3D) {
+  const converted = new Map<THREE.Material, THREE.MeshPhysicalMaterial>();
+  scene.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    obj.castShadow = true;
+    obj.receiveShadow = true;
+    const source = obj.material;
+    if (
+      !(source instanceof THREE.MeshStandardMaterial) ||
+      source instanceof THREE.MeshPhysicalMaterial
+    ) {
+      return;
+    }
+    let physical = converted.get(source);
+    if (!physical) {
+      physical = new THREE.MeshPhysicalMaterial({
+        name: source.name,
+        color: source.color,
+        roughness: source.roughness,
+        metalness: source.metalness,
+        side: source.side,
+      });
+      converted.set(source, physical);
+    }
+    obj.material = physical;
+  });
 }
 
 /** Recorre el modelo una sola vez y agrupa mallas/materiales por part_id (Fase 1: `mat_<part_id>`). */
 function buildPartRegistry(scene: THREE.Object3D): PartRegistry {
+  toPhysicalMaterials(scene);
   const meshesByPart = new Map<string, THREE.Mesh[]>();
-  const materialsByPart = new Map<string, THREE.MeshStandardMaterial[]>();
+  const materialsByPart = new Map<string, THREE.MeshPhysicalMaterial[]>();
 
   scene.traverse((obj) => {
     if (!(obj instanceof THREE.Mesh)) return;
     const materials = Array.isArray(obj.material) ? obj.material : [obj.material];
     for (const material of materials) {
-      if (!(material instanceof THREE.MeshStandardMaterial)) continue;
+      if (!(material instanceof THREE.MeshPhysicalMaterial)) continue;
       const partId = partIdFromMaterialName(material.name);
       if (!partId) continue;
 
@@ -56,7 +94,7 @@ function buildPartRegistry(scene: THREE.Object3D): PartRegistry {
 
 /** Aplica color / variante de material / imagen del store a los materiales reales del glTF. */
 function useSyncPartsToMaterials(
-  materialsByPart: Map<string, THREE.MeshStandardMaterial[]>,
+  materialsByPart: Map<string, THREE.MeshPhysicalMaterial[]>,
   parts: PartsSelectionState
 ) {
   const appliedTexturesRef = useRef(new Map<string, THREE.Texture>());
@@ -72,10 +110,7 @@ function useSyncPartsToMaterials(
 
         if (part.supports.material && selection.materialVariantId) {
           const variant = getMaterialVariant(selection.materialVariantId);
-          if (variant) {
-            material.roughness = variant.roughness;
-            material.metalness = variant.metalness;
-          }
+          if (variant) applyMaterialVariant(material, variant, selection.colorHex);
         }
 
         if (part.supports.image) {
@@ -106,7 +141,20 @@ function useSyncPartsToMaterials(
 
 function ShoeModel() {
   const { scene } = useGLTF(SHOE_MODEL_PATH);
+  const studioLight = useEnvironment({ files: STUDIO_LIGHT_PATH });
   const { meshesByPart, materialsByPart } = useMemo(() => buildPartRegistry(scene), [scene]);
+
+  // El envMap va en cada material (no solo en la escena) porque three ignora
+  // `envMapIntensity` cuando la luz viene de scene.environment.
+  useEffect(() => {
+    for (const materials of materialsByPart.values()) {
+      for (const material of materials) {
+        material.envMap = studioLight;
+        material.envMapIntensity = DEFAULT_REFLECTION;
+        material.needsUpdate = true;
+      }
+    }
+  }, [materialsByPart, studioLight]);
 
   const parts = useConfiguratorStore((s) => s.parts);
   const selectedPartId = useConfiguratorStore((s) => s.selectedPartId);
@@ -241,17 +289,24 @@ export function ShoeCanvas() {
     >
       <Suspense fallback={null}>
         <ShoeModel />
+        <Environment files={STUDIO_LIGHT_PATH} environmentIntensity={0.22} />
       </Suspense>
       <CaptureController />
-      <ambientLight intensity={0.7} />
       <directionalLight
-        position={[1, 1.5, 1]}
-        intensity={1.6}
+        position={[0.5, 0.8, 0.35]}
+        intensity={2}
         castShadow
-        shadow-mapSize={[1024, 1024]}
+        shadow-mapSize={[2048, 2048]}
+        shadow-camera-left={-0.2}
+        shadow-camera-right={0.2}
+        shadow-camera-top={0.2}
+        shadow-camera-bottom={-0.2}
+        shadow-camera-near={0.5}
+        shadow-camera-far={1.5}
+        shadow-normalBias={0.002}
+        shadow-radius={4}
       />
-      <directionalLight position={[-1, 0.5, -1]} intensity={0.5} />
-      <hemisphereLight args={["#ffffff", "#444444", 0.6]} />
+      <directionalLight position={[-1, 0.5, -1]} intensity={0.35} />
       <OrbitControls enablePan={false} minDistance={0.15} maxDistance={0.8} />
     </Canvas>
   );

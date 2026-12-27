@@ -235,6 +235,44 @@ def surface_uv(pts):
     return np.stack([np.broadcast_to(u, v.shape), v], -1) / 100
 
 
+def unwrap_as_pattern(ob, right, up, near):
+    """
+    Despliega la pieza en plano como un molde de costura, para que la trama no
+    se estire. 1 unidad UV = 100 mm reales. `right`/`up` son direcciones 3D
+    (en la zona `near(x, y, z)`, en mm) que quedan como +U/+V.
+    """
+    bpy.ops.object.select_all(action="DESELECT")
+    ob.select_set(True)
+    bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.unwrap(method="MINIMUM_STRETCH", iterations=60, margin=0)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    me = ob.data
+    co = np.empty(len(me.vertices) * 3)
+    me.vertices.foreach_get("co", co)
+    co = co.reshape(-1, 3) / SCALE + CENTER
+    idx = np.empty(len(me.loops), dtype=np.int32)
+    me.loops.foreach_get("vertex_index", idx)
+    uv = np.empty(len(me.loops) * 2)
+    layer = me.uv_layers.active.data
+    layer.foreach_get("uv", uv)
+    uv = uv.reshape(-1, 2)
+    # escala real: lado UV contra lado 3D
+    a, b = uv, np.roll(uv, -1, 0)
+    ca, cb = co[idx], np.roll(co[idx], -1, 0)
+    same = np.ones(len(idx), bool)
+    same[[p.loop_start + p.loop_total - 1 for p in me.polygons]] = False
+    scale = np.linalg.norm((ca - cb)[same], axis=1).sum() / np.linalg.norm((a - b)[same], axis=1).sum() / 100
+    # rotación (y espejo, si hiciera falta) que mejor alinea con right/up
+    sel = near(*co[idx].T)
+    target = np.stack([co[idx][sel] @ np.array(right, float), co[idx][sel] @ np.array(up, float)], 1)
+    src = uv[sel] - uv[sel].mean(0)
+    U, _, Vt = np.linalg.svd(src.T @ (target - target.mean(0)))
+    uv = (uv - uv[sel].mean(0)) @ (U @ Vt) * scale
+    layer.foreach_set("uv", uv.astype(np.float32).ravel())
+
+
 def orient(ob, reference):
     """Da vuelta las caras si en promedio no miran hacia `reference(centro)`."""
     me = ob.data
@@ -282,9 +320,13 @@ def build():
     sink = np.zeros_like(v)
     sink[:, np.arange(-k2 + 2, k - 1) % M] = -0.9
     sink[(v < vc - 0.06) & (vc > 0.06)] = -0.9
-    body = upper(v, sink)[:, wrap_cols]
+    body = upper(v, np.zeros_like(v))[:, wrap_cols]
+    sunk = upper(v, sink)[:, wrap_cols]
     ob = add_object("Cuerpo", fabric, body, grid_faces(rows, M + 1, False), surface_uv(body))
     orient(ob, radial)
+    unwrap_as_pattern(ob, (0, 1, 0), (-1, 0, 0), lambda x, y, z: x > 0.7 * L)
+    ob.data.vertices.foreach_set("co", ((sunk.reshape(-1, 3) - CENTER) * SCALE).ravel())
+    ob.data.update()
 
     # Talonera: panel superpuesto, simétrico alrededor del talón
     T = 0.8                                          # espesor de los paneles
@@ -300,6 +342,7 @@ def build():
     heel = P + Nn * off[..., None]
     ob = add_object("Talonera", heel_m, heel, grid_faces(*heel.shape[:2], False), surface_uv(heel))
     orient(ob, radial)
+    unwrap_as_pattern(ob, (0, -1, 0), (0, 0, 1), lambda x, y, z: x < 12)
 
     # Puntera: recorte por una costura curva sobre la capellada
     tr = np.concatenate([np.linspace(0, 1, 30), [1.0]])
@@ -316,6 +359,7 @@ def build():
     cap = np.concatenate([ends[0], cap, ends[1]], 1)
     ob = add_object("Puntera", toe_m, cap, grid_faces(*cap.shape[:2], False), surface_uv(cap))
     orient(ob, radial)
+    unwrap_as_pattern(ob, (0, 1, 0), (-1, 0, 0), lambda x, y, z: x > 0)
 
     # Forro + plantilla (interior fijo, claro)
     v = np.repeat(np.linspace(1, 0.04, rows)[:, None], M, 1)
