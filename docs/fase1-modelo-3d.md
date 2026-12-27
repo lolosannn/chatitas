@@ -13,6 +13,22 @@ Esto se resuelve con **una convención de nomenclatura**, no con lógica
 especial en el visor. El código de Fase 3 en adelante es agnóstico al
 modelo real: solo necesita que el archivo respete esta convención.
 
+## Modelo vigente (v5): chatita desde cero en Blender
+
+`public/models/chatita.glb` se genera con `blender/build_chatita.py`
+(paramétrico: planta, escote, alturas y espesores están al principio del
+archivo). Para regenerarlo:
+
+```bash
+pip install bpy numpy
+python blender/export_glb.py blender/chatita.blend
+```
+
+`blender/chatita.blend` es la versión editable a mano. Partes:
+`upper_body`, `upper_toe_cap`, `upper_heel_counter`, `trim`,
+`sole_outsole`, `sole_heel`; el interior usa `fixed_lining` (no
+configurable). Lo que sigue documenta las versiones anteriores.
+
 ## Estado actual: placeholder "greybox"
 
 Como el modelo definitivo todavía no existe, se generó un placeholder

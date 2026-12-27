@@ -10,11 +10,9 @@
  * Esta misma convención es la que debe respetar el modelo definitivo que
  * haga el modelador 3D (ver docs/fase1-modelo-3d.md).
  *
- * Estado actual (v4): modelo generado con IA y segmentado a mano en
- * Blender (separación real por selección de caras, no una heurística por
- * posición). Trae 4 partes limpias: Cuerpo, Talonera, Ribete y Suela —
- * todavía no hay Puntera separada en este corte, ni UVs (por eso `image`
- * sigue en `false` en todas). Se agrandan apenas el modelo las traiga.
+ * Modelo actual (v5): chatita construida desde cero en Blender con
+ * blender/build_chatita.py. El interior (`fixed_lining`) no sigue la
+ * convención `mat_` a propósito: queda siempre claro y no es seleccionable.
  */
 
 export type ShoePartCategory = "upper" | "accent" | "sole";
@@ -41,6 +39,12 @@ export const SHOE_PARTS: ShoePartDefinition[] = [
     supports: { color: true, image: false, material: true },
   },
   {
+    id: "upper_toe_cap",
+    label: "Puntera",
+    category: "upper",
+    supports: { color: true, image: false, material: true },
+  },
+  {
     id: "upper_heel_counter",
     label: "Talonera",
     category: "upper",
@@ -55,6 +59,12 @@ export const SHOE_PARTS: ShoePartDefinition[] = [
   {
     id: "sole_outsole",
     label: "Suela",
+    category: "sole",
+    supports: { color: true, image: false, material: false },
+  },
+  {
+    id: "sole_heel",
+    label: "Taco",
     category: "sole",
     supports: { color: true, image: false, material: false },
   },

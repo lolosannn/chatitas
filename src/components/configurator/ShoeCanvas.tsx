@@ -20,7 +20,7 @@ import { getMaterialVariant } from "@/lib/configurator/material-variants";
 import { useConfiguratorStore, type PartsSelectionState } from "@/lib/configurator/store";
 import { captureControllerRef } from "@/lib/configurator/capture";
 
-const SHOE_MODEL_PATH = assetPath("/models/shoe-placeholder.glb");
+const SHOE_MODEL_PATH = assetPath("/models/chatita.glb");
 const textureLoader = new THREE.TextureLoader();
 
 interface PartRegistry {
@@ -234,7 +234,7 @@ function CaptureController() {
 export function ShoeCanvas() {
   return (
     <Canvas
-      camera={{ position: [0.28, 0.2, 0.4], fov: 35 }}
+      camera={{ position: [0.3, 0.34, 0.31], fov: 35 }}
       shadows
       gl={{ preserveDrawingBuffer: true }}
       onPointerMissed={() => useConfiguratorStore.getState().selectPart(null)}
